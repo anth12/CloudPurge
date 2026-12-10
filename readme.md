@@ -76,6 +76,6 @@ The Vite build writes the package manifest and JavaScript to `Our.Umbraco.CloudP
 
 ## Publishing
 
-Configure a [NuGet.org trusted publishing profile](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing) under the `AnthonyHalliday` NuGet.org account for repository owner `anth12`, repository `CloudPurge`, workflow file `main.yml`, and GitHub environment `production`. The `production` GitHub environment must exist. No GitHub repository variable or long-lived NuGet API key is needed.
+Configure a [NuGet.org trusted publishing profile](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing) under the publisher account for repository owner `anth12`, repository `CloudPurge`, workflow file `main.yml`, and GitHub environment `production`. The `production` GitHub environment must exist. No GitHub repository variable or long-lived NuGet API key is needed.
 
 To publish, update `<Version>` in `Our.Umbraco.CloudPurge/Our.Umbraco.CloudPurge.csproj`, then push a matching `v<version>` tag (for example, `v1.0.0-preview1`). The workflow builds the frontend, tests against Umbraco 17 and 18, packs the release, requests a temporary NuGet key through GitHub OIDC, and pushes the package. Branch and pull request builds only test and pack locally.
