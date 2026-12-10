@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -28,6 +29,44 @@ public sealed class CloudflareClientTests
         Assert.That(calls[0].Uri.AbsoluteUri, Is.EqualTo("https://api.cloudflare.com/client/v4/zones/zone/purge_cache"));
         Assert.That(calls[0].Authorization, Is.EqualTo("Bearer secret"));
         Assert.That(calls[0].Body, Does.Contain("https://example.com/a"));
+    }
+
+    [Test]
+    public async Task PurgeRoutesEachHostToItsOwnZoneAndSkipsUnknownHosts()
+    {
+        var calls = new List<(string Zone, string? Authorization, string[] Urls)>();
+        using var http = new HttpClient(new Handler(async request =>
+        {
+            using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync());
+            calls.Add((request.RequestUri!.Segments[^2].TrimEnd('/'), request.Headers.Authorization?.ToString(),
+                body.RootElement.GetProperty("files").EnumerateArray().Select(file => file.GetString()!).ToArray()));
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"success\":true}") };
+        }));
+        var options = new CloudPurgeOptions
+        {
+            Cloudflare = new CloudflareOptions
+            {
+                Domains =
+                [
+                    new() { Domain = "first.example", ZoneId = "first-zone", ApiToken = "first-token" },
+                    new() { Domain = "second.example", ZoneId = "second-zone", ApiToken = "second-token" }
+                ]
+            }
+        };
+        var logger = new RecordingLogger();
+
+        var count = await CreateClient(http, logger, options).PurgeAsync(
+            ["https://first.example/a", "https://SECOND.EXAMPLE/b", "https://first.example/c",
+                "https://unknown.example/d", "https://first.example/a"]);
+
+        Assert.That(count, Is.EqualTo(3));
+        Assert.That(calls, Has.Count.EqualTo(2));
+        Assert.That(calls.Single(call => call.Zone == "first-zone"), Is.EqualTo(
+            ("first-zone", "Bearer first-token", new[] { "https://first.example/a", "https://first.example/c" })));
+        Assert.That(calls.Single(call => call.Zone == "second-zone"), Is.EqualTo(
+            ("second-zone", "Bearer second-token", new[] { "https://SECOND.EXAMPLE/b" })));
+        Assert.That(logger.Warnings, Has.Count.EqualTo(1));
+        Assert.That(logger.Warnings[0], Does.Contain("unknown.example"));
     }
 
     [Test]
@@ -110,13 +149,15 @@ public sealed class CloudflareClientTests
         Assert.That(calls, Is.EqualTo(2));
     }
 
-    private static CloudflareClient CreateClient(HttpClient http, ILogger<CloudflareClient>? logger = null) => new(http,
-        Options.Create(new CloudPurgeOptions { Cloudflare = new CloudflareOptions { ApiToken = "secret", ZoneId = "zone" } }),
+    private static CloudflareClient CreateClient(HttpClient http, ILogger<CloudflareClient>? logger = null,
+        CloudPurgeOptions? options = null) => new(http,
+        Options.Create(options ?? new CloudPurgeOptions { Cloudflare = new CloudflareOptions { ApiToken = "secret", ZoneId = "zone" } }),
         logger ?? NullLogger<CloudflareClient>.Instance);
 
     private sealed class RecordingLogger : ILogger<CloudflareClient>
     {
         public List<string> Messages { get; } = [];
+        public List<string> Warnings { get; } = [];
 
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
 
@@ -127,6 +168,8 @@ public sealed class CloudflareClientTests
         {
             if (logLevel == LogLevel.Error)
                 Messages.Add(formatter(state, exception));
+            if (logLevel == LogLevel.Warning)
+                Warnings.Add(formatter(state, exception));
         }
     }
 

@@ -20,23 +20,43 @@ public sealed class CloudflareClient(HttpClient httpClient, IOptions<CloudPurgeO
                 && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
             .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
-        foreach (var batch in distinct.Chunk(BatchSize))
+        var byZone = new Dictionary<(string ZoneId, string ApiToken), List<string>>();
+        var unconfiguredHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var url in distinct)
         {
-            await PurgeBatchAsync(batch, cancellationToken);
+            var host = new Uri(url).Host;
+            var zone = _options.Cloudflare.ForHost(host);
+            if (zone is null)
+            {
+                unconfiguredHosts.Add(host);
+                continue;
+            }
+
+            if (!byZone.TryGetValue(zone.Value, out var zoneUrls))
+                byZone[zone.Value] = zoneUrls = [];
+            zoneUrls.Add(url);
         }
 
-        return distinct.Length;
+        foreach (var host in unconfiguredHosts)
+            logger.LogWarning("CloudPurge skipped URLs for unconfigured host {Host}", host);
+
+        foreach (var (zone, zoneUrls) in byZone)
+            foreach (var batch in zoneUrls.Chunk(BatchSize))
+                await PurgeBatchAsync(batch, zone, cancellationToken);
+
+        return byZone.Values.Sum(zoneUrls => zoneUrls.Count);
     }
 
-    private async Task PurgeBatchAsync(string[] batch, CancellationToken cancellationToken)
+    private async Task PurgeBatchAsync(string[] batch, (string ZoneId, string ApiToken) zone,
+        CancellationToken cancellationToken)
     {
         try
         {
             for (var attempt = 0; attempt < 3; attempt++)
             {
                 using var request = new HttpRequestMessage(HttpMethod.Post,
-                    $"https://api.cloudflare.com/client/v4/zones/{Uri.EscapeDataString(_options.Cloudflare.ZoneId)}/purge_cache");
-                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _options.Cloudflare.ApiToken);
+                    $"https://api.cloudflare.com/client/v4/zones/{Uri.EscapeDataString(zone.ZoneId)}/purge_cache");
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", zone.ApiToken);
                 request.Content = JsonContent.Create(new { files = batch });
 
                 using var response = await httpClient.SendAsync(request, cancellationToken);

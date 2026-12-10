@@ -15,13 +15,32 @@ Install the `CloudPurge` NuGet package and supply these settings through environ
 | --- | --- |
 | `CloudPurge__Cloudflare__ApiToken` | Cloudflare API token (secret) |
 | `CloudPurge__Cloudflare__ZoneId` | Cloudflare zone ID |
+| `CloudPurge__Cloudflare__Domain` | Optional hostname for a single domain, such as `www.example.com` |
 
-The application validates both values at startup. Keep the token out of source control, browser code, and checked-in `appsettings.json`. For local development, use .NET user secrets:
+The application validates the configuration at startup. Keep tokens out of source control, browser code, and checked-in `appsettings.json`. For local development, use .NET user secrets:
 
 ```powershell
 dotnet user-secrets set "CloudPurge:Cloudflare:ApiToken" "<token>" --project <your-website-project>
 dotnet user-secrets set "CloudPurge:Cloudflare:ZoneId" "<zone-id>" --project <your-website-project>
+dotnet user-secrets set "CloudPurge:Cloudflare:Domain" "www.example.com" --project <your-website-project>
 ```
+
+For multiple site roots, configure one entry per published hostname. Each entry has its own zone ID and API token:
+
+```json
+{
+  "CloudPurge": {
+    "Cloudflare": {
+      "Domains": [
+        { "Domain": "www.example.com", "ZoneId": "<first-zone-id>", "ApiToken": "<first-token>" },
+        { "Domain": "shop.example.net", "ZoneId": "<second-zone-id>", "ApiToken": "<second-token>" }
+      ]
+    }
+  }
+}
+```
+
+Supply the real tokens through a secret manager, for example `CloudPurge__Cloudflare__Domains__0__ApiToken` and `CloudPurge__Cloudflare__Domains__1__ApiToken`. Do not combine `Domains` with the single-domain `Domain`, `ZoneId`, or `ApiToken` fields. Hostname matching ignores case and requires an exact match; add separate entries for `example.com` and `www.example.com` if both are published. URLs without a configured hostname are skipped and logged.
 
 Optional settings can also be supplied as environment variables:
 
@@ -32,6 +51,10 @@ Optional settings can also be supplied as environment variables:
 | `CloudPurge__ExcludedContentTypes` | empty | Comma-separated aliases to exclude; exclusions take priority |
 
 CloudPurge submits absolute published URLs. Configure Umbraco hostnames for every public site and culture so those URLs match the URLs cached by Cloudflare. Only published pages are purged; content without an absolute URL is skipped. A successful Cloudflare response means it accepted the purge request, not that a URL was cached.
+
+## Release / migration note: multi-tenant configuration
+
+Existing single-zone `CloudPurge:Cloudflare:ZoneId` and `CloudPurge:Cloudflare:ApiToken` settings continue to work and apply to all published hosts. For an explicit single hostname, add `CloudPurge:Cloudflare:Domain`. To purge multiple hostnames with different Cloudflare credentials, replace the single-zone fields with the `CloudPurge:Cloudflare:Domains` array shown above. Map every Umbraco hostname that should be purged to its zone and token; unmatched hostnames are skipped.
 
 ## Upgrading from the Umbraco 8 package
 

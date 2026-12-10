@@ -10,9 +10,8 @@ public sealed class CloudPurgeComposer : IComposer
     {
         builder.Services.AddOptions<CloudPurgeOptions>()
             .BindConfiguration(CloudPurgeOptions.SectionName)
-            .Validate(options => !string.IsNullOrWhiteSpace(options.Cloudflare.ApiToken)
-                && !string.IsNullOrWhiteSpace(options.Cloudflare.ZoneId),
-                "CloudPurge requires CloudPurge:Cloudflare:ApiToken and CloudPurge:Cloudflare:ZoneId.")
+            .Validate(options => options.Cloudflare is { } cloudflare && cloudflare.IsValid(),
+                "CloudPurge requires a valid Cloudflare ZoneId and ApiToken for one domain, or unique Domains entries with a Domain, ZoneId and ApiToken each. Do not mix the two formats.")
             .ValidateOnStart();
 
         builder.Services.AddHttpClient<CloudflareClient>();
