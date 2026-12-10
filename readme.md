@@ -1,5 +1,7 @@
 # CloudPurge
 
+[![NuGet version](https://badge.fury.io/nu/CloudPurge.svg)](https://www.nuget.org/packages/CloudPurge)
+
 CloudPurge clears Cloudflare cache when Umbraco content is published, unpublished, or moved. Editors can also purge one page or a page and its descendants from the Content menu.
 
 ## Requirements
