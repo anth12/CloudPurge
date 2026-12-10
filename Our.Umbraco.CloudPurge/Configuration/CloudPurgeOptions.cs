@@ -22,7 +22,7 @@ public sealed class CloudPurgeOptions
 
 public sealed class CloudflareOptions
 {
-    // A single domain may use these fields directly. Omitting Domain preserves the
+    // A single zone may use these fields directly. Omitting Domain preserves the
     // original single-zone configuration, which applies to every published host.
     public string Domain { get; set; } = "";
     public string ApiToken { get; set; } = "";
@@ -53,11 +53,13 @@ public sealed class CloudflareOptions
     internal (string ZoneId, string ApiToken)? ForHost(string host)
     {
         if (Domains.Count == 0)
-            return string.IsNullOrEmpty(Domain) || HostEquals(Domain, host)
+            return string.IsNullOrEmpty(Domain) || HostMatches(Domain, host)
                 ? (ZoneId, ApiToken)
                 : null;
 
-        var domain = Domains.FirstOrDefault(domain => HostEquals(domain.Domain, host));
+        var domain = Domains.Where(domain => HostMatches(domain.Domain, host))
+            .OrderByDescending(domain => domain.Domain.TrimEnd('.').Length)
+            .FirstOrDefault();
         return domain is null ? null : (domain.ZoneId, domain.ApiToken);
     }
 
@@ -65,8 +67,16 @@ public sealed class CloudflareOptions
         && host == host.Trim()
         && Uri.CheckHostName(host.TrimEnd('.')) == UriHostNameType.Dns;
 
-    private static bool HostEquals(string? configured, string actual) => configured is not null
-        && string.Equals(configured.TrimEnd('.'), actual.TrimEnd('.'), StringComparison.OrdinalIgnoreCase);
+    private static bool HostMatches(string? configured, string actual)
+    {
+        if (configured is null)
+            return false;
+
+        var domain = configured.TrimEnd('.');
+        var host = actual.TrimEnd('.');
+        return string.Equals(domain, host, StringComparison.OrdinalIgnoreCase)
+            || host.EndsWith('.' + domain, StringComparison.OrdinalIgnoreCase);
+    }
 }
 
 public sealed class CloudflareDomainOptions

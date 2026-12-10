@@ -11,7 +11,7 @@ public sealed class CloudPurgeComposer : IComposer
         builder.Services.AddOptions<CloudPurgeOptions>()
             .BindConfiguration(CloudPurgeOptions.SectionName)
             .Validate(options => options.Cloudflare is { } cloudflare && cloudflare.IsValid(),
-                "CloudPurge requires a valid Cloudflare ZoneId and ApiToken for one domain, or unique Domains entries with a Domain, ZoneId and ApiToken each. Do not mix the two formats.")
+                "CloudPurge requires a valid Cloudflare ZoneId and ApiToken for one zone, or unique Domains entries with a Domain, ZoneId and ApiToken each. Do not mix the two formats.")
             .ValidateOnStart();
 
         builder.Services.AddHttpClient<CloudflareClient>();

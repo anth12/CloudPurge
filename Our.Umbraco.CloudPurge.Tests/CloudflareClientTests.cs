@@ -32,7 +32,7 @@ public sealed class CloudflareClientTests
     }
 
     [Test]
-    public async Task PurgeRoutesEachHostToItsOwnZoneAndSkipsUnknownHosts()
+    public async Task PurgeGroupsSubdomainsByZoneAndSkipsUnknownHosts()
     {
         var calls = new List<(string Zone, string? Authorization, string[] Urls)>();
         using var http = new HttpClient(new Handler(async request =>
@@ -48,23 +48,23 @@ public sealed class CloudflareClientTests
             {
                 Domains =
                 [
-                    new() { Domain = "first.example", ZoneId = "first-zone", ApiToken = "first-token" },
-                    new() { Domain = "second.example", ZoneId = "second-zone", ApiToken = "second-token" }
+                    new() { Domain = "test.com", ZoneId = "com-zone", ApiToken = "com-token" },
+                    new() { Domain = "test.org", ZoneId = "org-zone", ApiToken = "org-token" }
                 ]
             }
         };
         var logger = new RecordingLogger();
 
         var count = await CreateClient(http, logger, options).PurgeAsync(
-            ["https://first.example/a", "https://SECOND.EXAMPLE/b", "https://first.example/c",
-                "https://unknown.example/d", "https://first.example/a"]);
+            ["https://test.com/a", "https://EXAMPLE.TEST.COM/b", "https://test.org/c",
+                "https://unknown.example/d", "https://test.com/a"]);
 
         Assert.That(count, Is.EqualTo(3));
         Assert.That(calls, Has.Count.EqualTo(2));
-        Assert.That(calls.Single(call => call.Zone == "first-zone"), Is.EqualTo(
-            ("first-zone", "Bearer first-token", new[] { "https://first.example/a", "https://first.example/c" })));
-        Assert.That(calls.Single(call => call.Zone == "second-zone"), Is.EqualTo(
-            ("second-zone", "Bearer second-token", new[] { "https://SECOND.EXAMPLE/b" })));
+        Assert.That(calls.Single(call => call.Zone == "com-zone"), Is.EqualTo(
+            ("com-zone", "Bearer com-token", new[] { "https://test.com/a", "https://EXAMPLE.TEST.COM/b" })));
+        Assert.That(calls.Single(call => call.Zone == "org-zone"), Is.EqualTo(
+            ("org-zone", "Bearer org-token", new[] { "https://test.org/c" })));
         Assert.That(logger.Warnings, Has.Count.EqualTo(1));
         Assert.That(logger.Warnings[0], Does.Contain("unknown.example"));
     }
